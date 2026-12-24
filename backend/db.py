@@ -928,7 +928,10 @@ def _run_once_side_effects(conn):
 
 
 def migrate():
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     with get_connection() as conn:
         _create_tables(conn)
         current = _schema_version(conn)

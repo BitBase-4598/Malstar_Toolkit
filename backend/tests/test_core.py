@@ -2020,6 +2020,50 @@ def test_unlock_limit_ignores_spoofed_forwarded_for():
             os.environ["ADMIN_PASSWORD"] = previous_password
 
 
+def test_azure_lockout_uses_platform_client_ip():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    previous_site = os.environ.get("WEBSITE_SITE_NAME")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    os.environ["WEBSITE_SITE_NAME"] = "malstar-azure"
+    try:
+        from access_gate import _failures
+        from app import create_app
+
+        _failures.clear()
+        client = create_app().test_client()
+        for _index in range(8):
+            denied = client.post(
+                "/api/unlock",
+                json={"password": "wrong"},
+                headers={"Client-Ip": "203.0.113.10:4444", "X-Forwarded-For": "198.51.100.1"},
+                environ_base={"REMOTE_ADDR": "10.0.0.8"},
+            )
+            assert denied.status_code == 401
+        locked = client.post(
+            "/api/unlock",
+            json={"password": "wrong"},
+            headers={"Client-Ip": "203.0.113.10:4444"},
+            environ_base={"REMOTE_ADDR": "10.0.0.8"},
+        )
+        assert locked.status_code == 429
+        other = client.post(
+            "/api/unlock",
+            json={"password": "wrong"},
+            headers={"Client-Ip": "203.0.113.11:5555"},
+            environ_base={"REMOTE_ADDR": "10.0.0.8"},
+        )
+        assert other.status_code == 401
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+        if previous_site is None:
+            os.environ.pop("WEBSITE_SITE_NAME", None)
+        else:
+            os.environ["WEBSITE_SITE_NAME"] = previous_site
+
+
 def test_unlock_session_ends_when_password_changes():
     previous_password = os.environ.get("ADMIN_PASSWORD")
     os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
@@ -2037,6 +2081,40 @@ def test_unlock_session_ends_when_password_changes():
             os.environ.pop("ADMIN_PASSWORD", None)
         else:
             os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_root_page_survives_a_cookie_before_migration():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    previous_db = os.environ.get("DATABASE_PATH")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    empty_db = TMP / "empty-before-migrate.db"
+    if empty_db.exists():
+        empty_db.unlink()
+    os.environ["DATABASE_PATH"] = str(empty_db)
+    try:
+        import malstar_server
+        from app import create_app
+
+        malstar_server._migrated = False
+        client = create_app().test_client()
+        client.set_cookie("malstar_access", "stale-token")
+        page = client.get("/")
+        assert page.status_code == 200
+        assert b"shared password" in page.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+        if previous_db is None:
+            os.environ.pop("DATABASE_PATH", None)
+        else:
+            os.environ["DATABASE_PATH"] = previous_db
+        import malstar_server
+        malstar_server._migrated = False
+        from db import migrate
+        migrate()
+        malstar_server._migrated = True
 
 
 def test_published_app_stays_locked_without_password():

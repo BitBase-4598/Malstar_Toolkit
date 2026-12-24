@@ -68,13 +68,26 @@ def create_app():
     @app.before_request
     def bind_request_id():
         assign_request_id()
-        from access_gate import enforce_gate
+        from access_gate import COOKIE_NAME, enforce_gate, gate_enabled
 
+        if gate_enabled() and request.cookies.get(COOKIE_NAME):
+            try:
+                ensure_migrated()
+            except Exception:
+                pass
         blocked = enforce_gate()
         if blocked is not None:
             return blocked
         if request.path != "/api/health":
-            ensure_migrated()
+            try:
+                ensure_migrated()
+            except Exception:
+                if request.path.startswith("/api/"):
+                    return jsonify({
+                        "success": False,
+                        "message": "The server could not open its database.",
+                    }), 503
+                # A signed-out page request still has to render.
 
     @app.get("/api/unlock")
     def unlock_status():
