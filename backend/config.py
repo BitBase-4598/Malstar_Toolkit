@@ -77,6 +77,7 @@ def resolve_static_dir():
     candidates = [
         BASE_DIR / "frontend" / "dist",
         BASE_DIR.parent / "frontend" / "dist",
+        BASE_DIR.parent / "public",
     ]
     for path in candidates:
         if path.exists():
