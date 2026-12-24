@@ -120,7 +120,24 @@ def _from_local_proxy():
     return (request.remote_addr or "") in {"127.0.0.1", "::1"}
 
 
+def _azure_client_ip():
+    if not (os.environ.get("WEBSITE_SITE_NAME") or "").strip():
+        return ""
+    raw = (request.headers.get("Client-Ip") or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("["):
+        end = raw.find("]")
+        return raw[1:end] if end > 1 else ""
+    if raw.count(":") == 1:
+        return raw.split(":", 1)[0].strip()
+    return raw
+
+
 def _client_key():
+    azure_ip = _azure_client_ip()
+    if azure_ip:
+        return azure_ip
     if _from_local_proxy():
         forwarded = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
         if forwarded:
@@ -173,11 +190,14 @@ def create_session():
 def session_valid(token):
     if not token:
         return False
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT ExpiresAt, PasswordStamp FROM AccessSessions WHERE TokenHash=?",
-            (_hash_token(token),),
-        ).fetchone()
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT ExpiresAt, PasswordStamp FROM AccessSessions WHERE TokenHash=?",
+                (_hash_token(token),),
+            ).fetchone()
+    except Exception:
+        return False
     if not row:
         return False
     if str(row["PasswordStamp"] or "") != password_stamp():

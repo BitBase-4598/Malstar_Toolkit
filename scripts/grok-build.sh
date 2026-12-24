@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+python3 "$ROOT/scripts/bundle-entry.py"
 cd "$ROOT/frontend"
 if [ -f package-lock.json ]; then
   npm ci

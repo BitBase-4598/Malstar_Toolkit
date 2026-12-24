@@ -28,7 +28,8 @@ export default function UnlockGate({ children }) {
       })
       .catch(() => {
         if (!cancelled) {
-          setState({ loading: false, required: false, unlocked: true, configured: true });
+          setState({ loading: false, required: true, unlocked: false, configured: true });
+          setError("Could not check the password.");
         }
       });
     return () => {
