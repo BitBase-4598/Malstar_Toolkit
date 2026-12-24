@@ -454,7 +454,7 @@ def save_case_file(case_id, original_name, data):
             existing = conn.execute("SELECT ID FROM Cases WHERE ID=?", (case_id,)).fetchone()
             if not existing:
                 return None, "Case not found"
-            write_upload_bytes(meta["stored_name"], data)
+            write_upload_bytes(meta["stored_name"], data, conn=conn)
             cur = conn.execute(
                 """
                 INSERT INTO CaseFiles (CaseID, OriginalName, StoredName, Kind, Size, UploadedAt)
@@ -487,7 +487,7 @@ def load_case_file(conn, case_id, file_id):
     ).fetchone()
     if not row:
         return None, None
-    path = stored_path(row["StoredName"])
+    path = stored_path(row["StoredName"], conn=conn)
     return row, path
 
 

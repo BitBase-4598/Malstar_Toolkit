@@ -10,6 +10,11 @@ _LIKE_KEYWORD = re.compile(r"\bLIKE\b", re.IGNORECASE)
 _ON_CONFLICT = re.compile(r"ON CONFLICT\s*\(", re.IGNORECASE)
 _INSTR = re.compile(r"\binstr\s*\(", re.IGNORECASE)
 _BEGIN_IMMEDIATE = re.compile(r"^\s*BEGIN(\s+IMMEDIATE|\s+TRANSACTION)?\s*;?\s*$", re.IGNORECASE)
+_SCALAR_MAX_PLACEHOLDER = re.compile(r"\bMAX\(\s*\?\s*,\s*0\s*\)", re.IGNORECASE)
+_SCALAR_MAX_SUM = re.compile(
+    r"\bMAX\(\s*([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)\s*\+\s*\?\s*,\s*0\s*\)",
+    re.IGNORECASE,
+)
 
 _pool = None
 
@@ -112,6 +117,8 @@ def adapt_sql(sql):
     sql = _LIKE_NOCASE.sub("", sql)
     sql = _ON_CONFLICT.sub("ON CONFLICT (", sql)
     sql = _INSTR.sub("strpos(", sql)
+    sql = _SCALAR_MAX_PLACEHOLDER.sub("GREATEST(?, 0)", sql)
+    sql = _SCALAR_MAX_SUM.sub(r"GREATEST(\1 + ?, 0)", sql)
     out = []
     in_single = in_double = False
     i = 0
@@ -142,6 +149,8 @@ class CompatCursor:
 
     def execute(self, sql, params=None):
         if self._postgres and _BEGIN_IMMEDIATE.match(sql or ""):
+            # SQLite BEGIN IMMEDIATE serializes writers. Keep that for replace imports.
+            self._cursor.execute("SELECT pg_advisory_xact_lock(7272741)")
             return self
         statement = adapt_sql(sql) if self._postgres else sql
         if params is None:

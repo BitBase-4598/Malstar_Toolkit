@@ -178,7 +178,7 @@ def index_file(conn, file_id, touch=True):
         replace_source_chunks(conn, "file", file_id, [], touch=touch)
         return
     title = row["OriginalName"]
-    path = stored_path(row["StoredName"])
+    path = stored_path(row["StoredName"], conn=conn)
     if not path.is_file():
         replace_source_chunks(conn, "file", file_id, [], touch=touch)
         return
@@ -290,17 +290,19 @@ def search_chunks(conn, question, limit=RAG_TOP_K):
     if query and fts_available(conn):
         try:
             if using_postgres():
-                tsquery = " | ".join(f"{term}:*" for term in re.findall(r"[A-Za-z0-9]{2,}", query)[:24]) or query
-                rows = conn.execute(
-                    """
-                    SELECT ID, SourceType, SourceID, Title, Locator, Body
-                    FROM RagChunks
-                    WHERE SearchTsv @@ to_tsquery('simple', ?)
-                    ORDER BY ts_rank(SearchTsv, to_tsquery('simple', ?)) DESC, ID DESC
-                    LIMIT ?
-                    """,
-                    (tsquery, tsquery, limit),
-                ).fetchall()
+                terms = re.findall(r"[A-Za-z0-9]{2,}", query)[:24]
+                if terms:
+                    tsquery = " | ".join(f"{term}:*" for term in terms)
+                    rows = conn.execute(
+                        """
+                        SELECT ID, SourceType, SourceID, Title, Locator, Body
+                        FROM RagChunks
+                        WHERE SearchTsv @@ to_tsquery('simple', ?)
+                        ORDER BY ts_rank(SearchTsv, to_tsquery('simple', ?)) DESC, ID DESC
+                        LIMIT ?
+                        """,
+                        (tsquery, tsquery, limit),
+                    ).fetchall()
             else:
                 rows = conn.execute(
                     """
@@ -313,7 +315,7 @@ def search_chunks(conn, question, limit=RAG_TOP_K):
                     """,
                     (query, limit),
                 ).fetchall()
-        except OperationalError:
+        except Exception:
             rows = []
     if rows:
         return rows
