@@ -135,7 +135,17 @@ def create_app():
                 "success": False,
                 "message": "The server could not complete this request.",
             }), 500
-        raise error
+        try:
+            from access_gate import gate_enabled, password_page
+
+            if gate_enabled():
+                return password_page()
+        except Exception:
+            pass
+        return jsonify({
+            "success": False,
+            "message": "The server could not complete this request.",
+        }), 500
 
     @app.get("/")
     def index():

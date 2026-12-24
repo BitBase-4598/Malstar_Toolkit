@@ -42,7 +42,8 @@ import importlib.machinery
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+_HERE = globals().get("__file__")
+ROOT = Path(_HERE).resolve().parent if _HERE else Path.cwd()
 BACKEND = ROOT / "backend"
 SOURCES = {payload}
 PACKAGES = set({package_list})

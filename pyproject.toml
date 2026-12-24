@@ -1,7 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "malstar-toolkit"
 version = "1.0.0"
 requires-python = ">=3.12"
+dependencies = [
+    "Flask>=3.0,<4.0",
+    "Flask-Cors>=4.0,<7.0",
+    "gunicorn>=22.0,<24.0; sys_platform != 'win32'",
+    "waitress>=3.0,<4.0",
+    "mammoth>=1.8,<2.0",
+    "openpyxl>=3.1,<4.0",
+    "bleach>=6.0,<7.0",
+    "psycopg[binary,pool]>=3.2,<4.0",
+]
+
+[tool.setuptools]
+py-modules = ["app"]
 
 [tool.vercel]
 entrypoint = "app:app"

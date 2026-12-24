@@ -370,7 +370,7 @@ def _load_error_types():
         integrity.extend([psycopg.IntegrityError, psycopg.errors.UniqueViolation])
         operational.append(psycopg.OperationalError)
         database.append(psycopg.Error)
-    except ImportError:
+    except Exception:
         pass
     return tuple(integrity), tuple(operational), tuple(database)
 
