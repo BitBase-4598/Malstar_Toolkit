@@ -135,7 +135,34 @@ def create_app():
                 "success": False,
                 "message": "The server could not complete this request.",
             }), 500
-        raise error
+        APP_LOGGER.exception("unhandled page exception")
+        try:
+            audit(
+                "server.exception",
+                outcome="exception",
+                summary=f"{type(error).__name__}: {error}",
+                extra={"path": request.path, "method": request.method},
+                exc_info=True,
+            )
+        except Exception:
+            pass
+        try:
+            from access_gate import gate_enabled, password_page, request_unlocked
+
+            if gate_enabled() and not request_unlocked():
+                return password_page()
+        except Exception:
+            try:
+                from access_gate import gate_enabled, password_page
+
+                if gate_enabled():
+                    return password_page()
+            except Exception:
+                pass
+        return jsonify({
+            "success": False,
+            "message": "The server could not complete this request.",
+        }), 500
 
     @app.get("/")
     def index():
