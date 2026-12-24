@@ -521,6 +521,13 @@ def _create_tables(conn):
             Data {blob_type} NOT NULL
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS AccessSessions (
+            TokenHash TEXT PRIMARY KEY,
+            CreatedAt TEXT NOT NULL,
+            ExpiresAt TEXT NOT NULL
+        )
+    """)
     _ensure_rag_fts(conn)
 
 

@@ -66,7 +66,7 @@ CORS_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 def resolve_static_dir():

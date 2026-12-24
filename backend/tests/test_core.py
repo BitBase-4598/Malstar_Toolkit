@@ -1933,6 +1933,59 @@ def test_tw_prefill_book_export_aliases():
     assert combo["pickupCfs"] == "SHEZHESZX69"
 
 
+def test_password_gate_blocks_until_unlock():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        blocked = client.get("/api/leave-people")
+        assert blocked.status_code == 401
+        page = client.get("/")
+        assert page.status_code == 200
+        assert b"shared password" in page.data
+        denied = client.post("/api/unlock", json={"password": "wrong"})
+        assert denied.status_code == 401
+        unlocked = client.post("/api/unlock", json={"password": "toolkit-pass"})
+        assert unlocked.status_code == 200
+        people = client.get("/api/leave-people")
+        assert people.status_code == 200
+        home = client.get("/")
+        assert home.status_code == 200
+        assert b"shared password" not in home.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_published_app_stays_locked_without_password():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    previous_app_id = os.environ.get("CURSOR_APP_ID")
+    os.environ.pop("ADMIN_PASSWORD", None)
+    os.environ["CURSOR_APP_ID"] = "app_test"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        blocked = client.get("/api/cases")
+        assert blocked.status_code == 503
+        page = client.get("/")
+        assert page.status_code == 200
+        assert b"locked until its password is set" in page.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+        if previous_app_id is None:
+            os.environ.pop("CURSOR_APP_ID", None)
+        else:
+            os.environ["CURSOR_APP_ID"] = previous_app_id
+
+
 if __name__ == "__main__":
     names = [name for name, value in list(globals().items()) if name.startswith("test_") and callable(value)]
     failed = 0
