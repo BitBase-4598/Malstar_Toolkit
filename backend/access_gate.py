@@ -52,8 +52,12 @@ PASSWORD_PAGE = """<!doctype html>
         const error = document.getElementById("error");
         error.textContent = "";
         const password = document.getElementById("password").value;
-        const response = await fetch("/api/unlock", {
+        const prefix = location.pathname === "/remarks" || location.pathname.startsWith("/remarks/")
+          ? "/remarks"
+          : "";
+        const response = await fetch(prefix + "/api/unlock", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ password }),
         });
@@ -105,8 +109,24 @@ def _hash_token(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _from_local_proxy():
+    return (request.remote_addr or "") in {"127.0.0.1", "::1"}
+
+
 def _client_key():
-    return (request.headers.get("X-Forwarded-For") or request.remote_addr or "unknown").split(",")[0].strip()
+    if _from_local_proxy():
+        forwarded = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return (request.remote_addr or "unknown").strip()
+
+
+def cookie_path():
+    if _from_local_proxy():
+        prefix = (request.headers.get("X-Forwarded-Prefix") or "").strip()
+        if prefix.startswith("/") and prefix != "/":
+            return prefix.rstrip("/") or "/"
+    return "/"
 
 
 def _too_many_failures():
@@ -192,9 +212,18 @@ def unlock_response():
         httponly=True,
         secure=published_app() or request.is_secure,
         samesite="Lax",
-        path="/",
+        path=cookie_path(),
     )
     return response
+
+
+def unlock_status():
+    return jsonify({
+        "success": True,
+        "required": gate_enabled(),
+        "unlocked": request_unlocked(),
+        "configured": bool(configured_password()),
+    })
 
 
 def enforce_gate():

@@ -76,6 +76,12 @@ def create_app():
         if blocked is not None:
             return blocked
 
+    @app.get("/api/unlock")
+    def unlock_status():
+        from access_gate import unlock_status as read_unlock_status
+
+        return read_unlock_status()
+
     @app.post("/api/unlock")
     def unlock():
         from access_gate import unlock_response

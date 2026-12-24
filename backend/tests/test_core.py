@@ -1961,6 +1961,65 @@ def test_password_gate_blocks_until_unlock():
             os.environ["ADMIN_PASSWORD"] = previous_password
 
 
+def test_unlock_cookie_uses_remarks_prefix():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        unlocked = client.post(
+            "/api/unlock",
+            json={"password": "toolkit-pass"},
+            headers={
+                "X-Forwarded-Prefix": "/remarks",
+                "X-Forwarded-For": "203.0.113.9",
+            },
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        assert unlocked.status_code == 200
+        cookie = unlocked.headers.get("Set-Cookie") or ""
+        assert "Path=/remarks" in cookie
+        status = client.get("/api/unlock")
+        assert status.get_json()["required"] is True
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_unlock_limit_ignores_spoofed_forwarded_for():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from access_gate import _failures
+        from app import create_app
+
+        _failures.clear()
+        client = create_app().test_client()
+        for index in range(8):
+            denied = client.post(
+                "/api/unlock",
+                json={"password": "wrong"},
+                headers={"X-Forwarded-For": f"198.51.100.{index}"},
+                environ_base={"REMOTE_ADDR": "203.0.113.10"},
+            )
+            assert denied.status_code == 401
+        locked = client.post(
+            "/api/unlock",
+            json={"password": "wrong"},
+            headers={"X-Forwarded-For": "198.51.100.99"},
+            environ_base={"REMOTE_ADDR": "203.0.113.10"},
+        )
+        assert locked.status_code == 429
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
 def test_published_app_stays_locked_without_password():
     previous_password = os.environ.get("ADMIN_PASSWORD")
     previous_app_id = os.environ.get("CURSOR_APP_ID")
