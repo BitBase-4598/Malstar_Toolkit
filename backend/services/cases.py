@@ -9,6 +9,7 @@ from db import get_connection
 from services.files_store import (
     build_file_preview,
     cell_to_text,
+    delete_upload_bytes,
     stored_path,
     validate_upload_bytes,
     write_upload_bytes,
@@ -440,9 +441,7 @@ def case_file_disk_names(conn, case_id):
 
 def unlink_stored_files(stored_names):
     for name in stored_names:
-        path = stored_path(name)
-        if path.is_file():
-            path.unlink()
+        delete_upload_bytes(name)
 
 
 def save_case_file(case_id, original_name, data):
@@ -477,9 +476,7 @@ def save_case_file(case_id, original_name, data):
             )
         return case_file_to_dict(row), None
     except Exception:
-        dest = stored_path(meta["stored_name"])
-        if dest.is_file():
-            dest.unlink()
+        delete_upload_bytes(meta["stored_name"])
         raise
 
 

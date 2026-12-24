@@ -4,9 +4,11 @@ from db_engine import (
     IntegrityError,
     OperationalError,
     connect,
+    has_column,
     pk_autoincrement,
     table_columns,
     table_exists,
+    using_postgres,
 )
 from util import letters_only
 
@@ -16,6 +18,8 @@ def get_connection():
 
 
 def fts_ready(conn, sqlite_name, table, column="SearchTsv"):
+    if using_postgres():
+        return has_column(conn, table, column)
     return table_exists(conn, sqlite_name)
 
 
@@ -510,10 +514,32 @@ def _create_tables(conn):
             RowCount INTEGER NOT NULL DEFAULT 0
         )
     """)
+    blob_type = "BYTEA" if using_postgres() else "BLOB"
+    conn.execute(f"""
+        CREATE TABLE IF NOT EXISTS FileBlobs (
+            StoredName TEXT PRIMARY KEY,
+            Data {blob_type} NOT NULL
+        )
+    """)
     _ensure_rag_fts(conn)
 
 
 def _ensure_rag_fts(conn):
+    if using_postgres():
+        if not has_column(conn, "RagChunks", "SearchTsv"):
+            conn.execute(
+                """
+                ALTER TABLE RagChunks ADD COLUMN SearchTsv tsvector
+                GENERATED ALWAYS AS (
+                    to_tsvector(
+                        'simple',
+                        coalesce(Title, '') || ' ' || coalesce(Locator, '') || ' ' || coalesce(Body, '')
+                    )
+                ) STORED
+                """
+            )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_rag_chunks_tsv ON RagChunks USING GIN (SearchTsv)")
+        return
     try:
         conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS RagChunksFts USING fts5(
@@ -621,6 +647,23 @@ def ensure_lcl_shipment_id_unique(conn):
 
 
 def _ensure_unlocodes_fts(conn):
+    if using_postgres():
+        if not has_column(conn, "Unlocodes", "SearchTsv"):
+            conn.execute(
+                """
+                ALTER TABLE Unlocodes ADD COLUMN SearchTsv tsvector
+                GENERATED ALWAYS AS (
+                    to_tsvector(
+                        'simple',
+                        coalesce(PortName, '') || ' ' || coalesce(UnCode, '') || ' ' ||
+                        coalesce(CountryCode, '') || ' ' || coalesce(CountryName, '') || ' ' ||
+                        coalesce(SearchText, '')
+                    )
+                ) STORED
+                """
+            )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_unlocodes_tsv ON Unlocodes USING GIN (SearchTsv)")
+        return
     try:
         conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS UnlocodesFts USING fts5(
@@ -658,6 +701,8 @@ def _ensure_unlocodes_fts(conn):
 
 
 def rebuild_unlocodes_fts(conn):
+    if using_postgres():
+        return None
     try:
         conn.execute("INSERT INTO UnlocodesFts(UnlocodesFts) VALUES('rebuild')")
     except OperationalError:
@@ -678,6 +723,17 @@ ICB_FTS_COLS = (
 
 
 def _ensure_icb_fts(conn):
+    if using_postgres():
+        if not has_column(conn, "IcbStations", "SearchTsv"):
+            expr = " || ' ' || ".join(f"coalesce({name}, '')" for name in ICB_FTS_COLS)
+            conn.execute(
+                f"""
+                ALTER TABLE IcbStations ADD COLUMN SearchTsv tsvector
+                GENERATED ALWAYS AS (to_tsvector('simple', {expr})) STORED
+                """
+            )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_icb_stations_tsv ON IcbStations USING GIN (SearchTsv)")
+        return
     cols = ", ".join(ICB_FTS_COLS)
     new_vals = ", ".join(f"new.{name}" for name in ICB_FTS_COLS)
     old_vals = ", ".join(f"old.{name}" for name in ICB_FTS_COLS)
@@ -723,6 +779,8 @@ def _ensure_icb_fts(conn):
 
 
 def rebuild_icb_fts(conn):
+    if using_postgres():
+        return None
     try:
         conn.execute("INSERT INTO IcbStationsFts(IcbStationsFts) VALUES('rebuild')")
     except OperationalError:

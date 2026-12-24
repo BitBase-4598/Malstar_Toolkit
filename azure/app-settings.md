@@ -5,7 +5,7 @@ This app is a **Linux Python 3.12 Web App** deployed from **GitHub** (Oryx / `SC
 Live site: `https://malstar-toolkit-djexgna2eghtgkep.eastasia-01.azurewebsites.net`  
 Kudu / SCM: `https://malstar-toolkit-djexgna2eghtgkep.scm.eastasia-01.azurewebsites.net`
 
-The running app uses **SQLite only**. Put the database file at `/home/data/malstar.db` and set `DATABASE_PATH` to that path. A leftover `postgresql://` `DATABASE_URL` will fail on boot.
+The Azure runtime uses **SQLite**. Put the database file at `/home/data/malstar.db` and set `DATABASE_PATH` to that path. Leave `DATABASE_URL` unset, or set it to a `sqlite:///` URL. A `postgresql://` `DATABASE_URL` makes this process use Postgres instead of the `/home/data` SQLite file.
 
 Startup command (Configuration → General settings). Keep this exact string:
 

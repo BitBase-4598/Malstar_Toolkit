@@ -13,6 +13,7 @@ from services.files_store import (
     preview_docx,
     preview_xlsx,
     save_bytes_as_file,
+    delete_upload_bytes,
     stored_path,
 )
 from services.rag import touch_index_state
@@ -204,8 +205,6 @@ def delete_file(file_id):
         conn.execute("DELETE FROM RagChunks WHERE SourceType='file' AND SourceID=?", (file_id,))
         conn.execute("DELETE FROM ToolkitFiles WHERE ID=?", (file_id,))
         touch_index_state(conn)
-    path = stored_path(row["StoredName"])
-    if path.is_file():
-        path.unlink()
+    delete_upload_bytes(row["StoredName"])
     audit("file.delete", resource_id=file_id, summary=row["OriginalName"])
     return jsonify({"success": True, "message": "File deleted"})

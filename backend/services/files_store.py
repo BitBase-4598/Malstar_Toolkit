@@ -52,7 +52,52 @@ def stored_path(stored_name):
     path = (ensure_upload_dir() / stored_name).resolve()
     if path.parent != ensure_upload_dir().resolve():
         abort(404)
+    if not path.is_file():
+        data = read_upload_blob(stored_name)
+        if data is not None:
+            path.write_bytes(data)
     return path
+
+
+def read_upload_blob(stored_name):
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT Data FROM FileBlobs WHERE StoredName=?",
+                (stored_name,),
+            ).fetchone()
+    except Exception:
+        return None
+    if not row:
+        return None
+    data = row["Data"]
+    if data is None:
+        return None
+    if isinstance(data, memoryview):
+        return data.tobytes()
+    return bytes(data)
+
+
+def save_upload_blob(stored_name, data):
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO FileBlobs (StoredName, Data) VALUES (?, ?)
+            ON CONFLICT(StoredName) DO UPDATE SET Data=excluded.Data
+            """,
+            (stored_name, data),
+        )
+
+
+def delete_upload_bytes(stored_name):
+    path = (ensure_upload_dir() / stored_name).resolve()
+    if path.parent == ensure_upload_dir().resolve() and path.is_file():
+        path.unlink()
+    try:
+        with get_connection() as conn:
+            conn.execute("DELETE FROM FileBlobs WHERE StoredName=?", (stored_name,))
+    except Exception:
+        pass
 
 
 def file_to_dict(row):
@@ -184,7 +229,9 @@ def validate_upload_bytes(original_name, data):
 
 
 def write_upload_bytes(stored_name, data):
-    dest = stored_path(stored_name)
+    dest = (ensure_upload_dir() / stored_name).resolve()
+    if dest.parent != ensure_upload_dir().resolve():
+        abort(404)
     tmp = dest.with_name(dest.name + ".tmp")
     tmp.write_bytes(data)
     try:
@@ -193,6 +240,7 @@ def write_upload_bytes(stored_name, data):
         if tmp.exists():
             tmp.unlink()
         raise
+    save_upload_blob(stored_name, data)
     return dest
 
 
@@ -238,7 +286,5 @@ def save_bytes_as_file(original_name, data):
             index_file(conn, row["ID"])
         return file_to_dict(row), None
     except Exception:
-        dest = stored_path(meta["stored_name"])
-        if dest.exists() and dest.stat().st_size == meta["size"]:
-            pass
+        delete_upload_bytes(meta["stored_name"])
         raise
