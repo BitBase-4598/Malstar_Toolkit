@@ -1933,6 +1933,215 @@ def test_tw_prefill_book_export_aliases():
     assert combo["pickupCfs"] == "SHEZHESZX69"
 
 
+def test_password_gate_blocks_until_unlock():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        blocked = client.get("/api/leave-people")
+        assert blocked.status_code == 401
+        page = client.get("/")
+        assert page.status_code == 200
+        assert b"shared password" in page.data
+        denied = client.post("/api/unlock", json={"password": "wrong"})
+        assert denied.status_code == 401
+        unlocked = client.post("/api/unlock", json={"password": "toolkit-pass"})
+        assert unlocked.status_code == 200
+        people = client.get("/api/leave-people")
+        assert people.status_code == 200
+        home = client.get("/")
+        assert home.status_code == 200
+        assert b"shared password" not in home.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_unlock_cookie_uses_remarks_prefix():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        unlocked = client.post(
+            "/api/unlock",
+            json={"password": "toolkit-pass"},
+            headers={
+                "X-Forwarded-Prefix": "/remarks",
+                "X-Forwarded-For": "203.0.113.9",
+            },
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        assert unlocked.status_code == 200
+        cookie = unlocked.headers.get("Set-Cookie") or ""
+        assert "Path=/remarks" in cookie
+        status = client.get("/api/unlock")
+        assert status.get_json()["required"] is True
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_unlock_limit_ignores_spoofed_forwarded_for():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from access_gate import _failures
+        from app import create_app
+
+        _failures.clear()
+        client = create_app().test_client()
+        for index in range(8):
+            denied = client.post(
+                "/api/unlock",
+                json={"password": "wrong"},
+                headers={"X-Forwarded-For": f"198.51.100.{index}"},
+                environ_base={"REMOTE_ADDR": "203.0.113.10"},
+            )
+            assert denied.status_code == 401
+        locked = client.post(
+            "/api/unlock",
+            json={"password": "wrong"},
+            headers={"X-Forwarded-For": "198.51.100.99"},
+            environ_base={"REMOTE_ADDR": "203.0.113.10"},
+        )
+        assert locked.status_code == 429
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_azure_lockout_uses_platform_client_ip():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    previous_site = os.environ.get("WEBSITE_SITE_NAME")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    os.environ["WEBSITE_SITE_NAME"] = "malstar-azure"
+    try:
+        from access_gate import _failures
+        from app import create_app
+
+        _failures.clear()
+        client = create_app().test_client()
+        for _index in range(8):
+            denied = client.post(
+                "/api/unlock",
+                json={"password": "wrong"},
+                headers={"Client-Ip": "203.0.113.10:4444", "X-Forwarded-For": "198.51.100.1"},
+                environ_base={"REMOTE_ADDR": "10.0.0.8"},
+            )
+            assert denied.status_code == 401
+        locked = client.post(
+            "/api/unlock",
+            json={"password": "wrong"},
+            headers={"Client-Ip": "203.0.113.10:4444"},
+            environ_base={"REMOTE_ADDR": "10.0.0.8"},
+        )
+        assert locked.status_code == 429
+        other = client.post(
+            "/api/unlock",
+            json={"password": "wrong"},
+            headers={"Client-Ip": "203.0.113.11:5555"},
+            environ_base={"REMOTE_ADDR": "10.0.0.8"},
+        )
+        assert other.status_code == 401
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+        if previous_site is None:
+            os.environ.pop("WEBSITE_SITE_NAME", None)
+        else:
+            os.environ["WEBSITE_SITE_NAME"] = previous_site
+
+
+def test_unlock_session_ends_when_password_changes():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        unlocked = client.post("/api/unlock", json={"password": "toolkit-pass"})
+        assert unlocked.status_code == 200
+        assert client.get("/api/leave-people").status_code == 200
+        os.environ["ADMIN_PASSWORD"] = "rotated-pass"
+        assert client.get("/api/leave-people").status_code == 401
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
+def test_root_page_survives_a_cookie_before_migration():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    previous_db = os.environ.get("DATABASE_PATH")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    empty_db = TMP / "empty-before-migrate.db"
+    if empty_db.exists():
+        empty_db.unlink()
+    os.environ["DATABASE_PATH"] = str(empty_db)
+    try:
+        import malstar_server
+        from app import create_app
+
+        malstar_server._migrated = False
+        client = create_app().test_client()
+        client.set_cookie("malstar_access", "stale-token")
+        page = client.get("/")
+        assert page.status_code == 200
+        assert b"shared password" in page.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+        if previous_db is None:
+            os.environ.pop("DATABASE_PATH", None)
+        else:
+            os.environ["DATABASE_PATH"] = previous_db
+        import malstar_server
+        malstar_server._migrated = False
+        from db import migrate
+        migrate()
+        malstar_server._migrated = True
+
+
+def test_published_app_stays_locked_without_password():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    previous_app_id = os.environ.get("CURSOR_APP_ID")
+    os.environ.pop("ADMIN_PASSWORD", None)
+    os.environ["CURSOR_APP_ID"] = "app_test"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        blocked = client.get("/api/cases")
+        assert blocked.status_code == 503
+        page = client.get("/")
+        assert page.status_code == 200
+        assert b"locked until its password is set" in page.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+        if previous_app_id is None:
+            os.environ.pop("CURSOR_APP_ID", None)
+        else:
+            os.environ["CURSOR_APP_ID"] = previous_app_id
+
+
 if __name__ == "__main__":
     names = [name for name, value in list(globals().items()) if name.startswith("test_") and callable(value)]
     failed = 0

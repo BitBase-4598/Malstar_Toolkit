@@ -4814,6 +4814,54 @@ button.prefill-value {
   transform: none;
 }
 
+.unlock-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f4f7f8;
+  color: #102a32;
+}
+
+.unlock-card {
+  width: min(360px, calc(100vw - 32px));
+  background: #fff;
+  padding: 28px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(16, 42, 50, 0.08);
+}
+
+.unlock-card h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.unlock-card p {
+  margin: 0 0 18px;
+  color: #4b636b;
+}
+
+.unlock-card label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.unlock-card input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+}
+
+.unlock-card button {
+  margin-top: 16px;
+  width: 100%;
+}
+
+.unlock-error {
+  min-height: 20px;
+  margin-top: 12px;
+  color: #b42318;
+}
+
 @media (max-width: 900px) {
   .workspace:has(.prefill),
   .page:has(.prefill) {

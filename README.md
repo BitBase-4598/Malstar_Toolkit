@@ -25,6 +25,12 @@ CSV headers must be: `CTRLOrgcode,Customer,Remark1,Remark2,Remark3`. Existing ro
 
 The app uses SQLite. The default file is `backend/malstar.db` (gitignored). Override with `DATABASE_PATH` or `DATABASE_URL=sqlite:///...` in a gitignored `.env` (see `.env.example`).
 
+## Grok Build app
+
+Publishing this repo as a Grok Build app keeps the same MALSTAR Toolkit screens and APIs. The published host sets `DATABASE_URL` to Postgres and `CURSOR_APP_ID`. Local, CVM, and Azure runs stay on SQLite unless `DATABASE_URL` is a Postgres URL. Uploaded files are stored in the database so they survive host restarts.
+
+A published public app asks for the shared `ADMIN_PASSWORD` before serving the toolkit. After a correct password, that browser stays unlocked for 30 days. Local, CVM, and Azure runs stay open unless `ADMIN_PASSWORD` is set.
+
 ## Run on this CVM
 
 `start-service.ps1` is the NSSM production start (waitress on port 8080). To build the frontend and start once by hand:

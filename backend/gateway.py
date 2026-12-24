@@ -71,8 +71,11 @@ def _forward(target_base, subpath=""):
     headers = {
         key: value
         for key, value in request.headers
-        if key.lower() not in SKIP_REQ_HEADERS
+        if key.lower() not in SKIP_REQ_HEADERS and key.lower() not in {"x-forwarded-for", "x-forwarded-prefix"}
     }
+    headers["X-Forwarded-For"] = request.remote_addr or ""
+    if target_base.rstrip("/") == REMARKS_UPSTREAM.rstrip("/"):
+        headers["X-Forwarded-Prefix"] = "/remarks"
     body = request.get_data()
     req = urllib.request.Request(
         url,

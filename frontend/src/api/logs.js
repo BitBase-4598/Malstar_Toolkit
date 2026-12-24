@@ -22,7 +22,9 @@ export const logsApi = {
   },
   exportLogs: async (filters = {}) => {
     const query = queryFromFilters(filters).toString();
-    const response = await fetch(`${API_ROOT}/activity-logs/export${query ? `?${query}` : ""}`);
+    const response = await fetch(`${API_ROOT}/activity-logs/export${query ? `?${query}` : ""}`, {
+      credentials: "include",
+    });
     if (!response.ok) {
       throw new Error(`Export failed (HTTP ${response.status}).`);
     }

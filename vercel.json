@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bash scripts/grok-build.sh",
+  "functions": {
+    "app.py": {
+      "includeFiles": "{backend/**,frontend/dist/**,public/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/lcl", "destination": "/lcl.html" },
+    { "source": "/lcl/", "destination": "/lcl.html" }
+  ]
+}

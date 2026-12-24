@@ -227,8 +227,8 @@ def delete_case_file(case_id, file_id):
         )
         name = row["OriginalName"]
         stored_name = row["StoredName"]
-    stored = stored_path(stored_name)
-    if stored.is_file():
-        stored.unlink()
+    from services.files_store import delete_upload_bytes
+
+    delete_upload_bytes(stored_name)
     audit("case.file.delete", resource_id=case_id, summary=name, extra={"fileId": file_id})
     return jsonify({"success": True, "message": "File deleted"})

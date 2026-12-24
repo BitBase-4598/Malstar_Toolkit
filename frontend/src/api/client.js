@@ -23,7 +23,7 @@ export async function request(url, options = {}) {
     }
   }
   try {
-    const response = await fetch(url, { ...rest, signal: controller.signal });
+    const response = await fetch(url, { credentials: "include", ...rest, signal: controller.signal });
     const contentType = response.headers.get("content-type") || "";
     if (
       contentType.includes("application/octet-stream")

@@ -48,11 +48,72 @@ def looks_like_image(data, suffix):
     return False
 
 
-def stored_path(stored_name):
+def stored_path(stored_name, conn=None):
     path = (ensure_upload_dir() / stored_name).resolve()
     if path.parent != ensure_upload_dir().resolve():
         abort(404)
+    if not path.is_file():
+        data = read_upload_blob(stored_name, conn=conn)
+        if data is not None:
+            tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.restore")
+            tmp.write_bytes(data)
+            tmp.replace(path)
     return path
+
+
+def _blob_bytes(row):
+    if not row:
+        return None
+    data = row["Data"]
+    if data is None:
+        return None
+    if isinstance(data, memoryview):
+        return data.tobytes()
+    return bytes(data)
+
+
+def read_upload_blob(stored_name, conn=None):
+    sql = "SELECT Data FROM FileBlobs WHERE StoredName=?"
+    if conn is not None:
+        try:
+            return _blob_bytes(conn.execute(sql, (stored_name,)).fetchone())
+        except Exception:
+            return None
+    try:
+        with get_connection() as active:
+            return _blob_bytes(active.execute(sql, (stored_name,)).fetchone())
+    except Exception:
+        return None
+
+
+def save_upload_blob(stored_name, data, conn=None):
+    sql = """
+        INSERT INTO FileBlobs (StoredName, Data) VALUES (?, ?)
+        ON CONFLICT(StoredName) DO UPDATE SET Data=excluded.Data
+    """
+    if conn is not None:
+        conn.execute(sql, (stored_name, data))
+        return
+    with get_connection() as active:
+        active.execute(sql, (stored_name, data))
+
+
+def delete_upload_bytes(stored_name, conn=None):
+    path = (ensure_upload_dir() / stored_name).resolve()
+    if path.parent == ensure_upload_dir().resolve() and path.is_file():
+        path.unlink()
+    sql = "DELETE FROM FileBlobs WHERE StoredName=?"
+    if conn is not None:
+        try:
+            conn.execute(sql, (stored_name,))
+        except Exception:
+            pass
+        return
+    try:
+        with get_connection() as active:
+            active.execute(sql, (stored_name,))
+    except Exception:
+        pass
 
 
 def file_to_dict(row):
@@ -183,8 +244,10 @@ def validate_upload_bytes(original_name, data):
     }, None
 
 
-def write_upload_bytes(stored_name, data):
-    dest = stored_path(stored_name)
+def write_upload_bytes(stored_name, data, conn=None):
+    dest = (ensure_upload_dir() / stored_name).resolve()
+    if dest.parent != ensure_upload_dir().resolve():
+        abort(404)
     tmp = dest.with_name(dest.name + ".tmp")
     tmp.write_bytes(data)
     try:
@@ -193,6 +256,7 @@ def write_upload_bytes(stored_name, data):
         if tmp.exists():
             tmp.unlink()
         raise
+    save_upload_blob(stored_name, data, conn=conn)
     return dest
 
 
@@ -233,12 +297,10 @@ def save_bytes_as_file(original_name, data):
                 ),
             )
             file_id = cur.lastrowid
-            write_upload_bytes(meta["stored_name"], data)
+            write_upload_bytes(meta["stored_name"], data, conn=conn)
             row = conn.execute("SELECT * FROM ToolkitFiles WHERE ID=?", (file_id,)).fetchone()
             index_file(conn, row["ID"])
         return file_to_dict(row), None
     except Exception:
-        dest = stored_path(meta["stored_name"])
-        if dest.exists() and dest.stat().st_size == meta["size"]:
-            pass
+        delete_upload_bytes(meta["stored_name"])
         raise
