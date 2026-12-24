@@ -5,6 +5,7 @@ import traceback
 import uuid
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from flask import g, has_request_context, request
 
@@ -180,12 +181,20 @@ class JsonFormatter(logging.Formatter):
 
 
 def setup_file_logger():
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger("malstar")
     if logger.handlers:
         return logger
     logger.setLevel(logging.INFO)
-    handler = RotatingFileHandler(LOG_PATH, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8")
+    handler = None
+    for path in (LOG_PATH, Path("/tmp/malstar_toolkit.log")):
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handler = RotatingFileHandler(path, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8")
+            break
+        except OSError:
+            continue
+    if handler is None:
+        handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logger.addHandler(handler)
     logger.propagate = False

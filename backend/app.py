@@ -68,13 +68,13 @@ def create_app():
     @app.before_request
     def bind_request_id():
         assign_request_id()
-        if request.path != "/api/health":
-            ensure_migrated()
         from access_gate import enforce_gate
 
         blocked = enforce_gate()
         if blocked is not None:
             return blocked
+        if request.path != "/api/health":
+            ensure_migrated()
 
     @app.get("/api/unlock")
     def unlock_status():
