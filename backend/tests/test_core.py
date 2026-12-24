@@ -2020,6 +2020,25 @@ def test_unlock_limit_ignores_spoofed_forwarded_for():
             os.environ["ADMIN_PASSWORD"] = previous_password
 
 
+def test_unlock_session_ends_when_password_changes():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        client = create_app().test_client()
+        unlocked = client.post("/api/unlock", json={"password": "toolkit-pass"})
+        assert unlocked.status_code == 200
+        assert client.get("/api/leave-people").status_code == 200
+        os.environ["ADMIN_PASSWORD"] = "rotated-pass"
+        assert client.get("/api/leave-people").status_code == 401
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
 def test_published_app_stays_locked_without_password():
     previous_password = os.environ.get("ADMIN_PASSWORD")
     previous_app_id = os.environ.get("CURSOR_APP_ID")

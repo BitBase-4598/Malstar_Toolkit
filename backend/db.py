@@ -525,9 +525,15 @@ def _create_tables(conn):
         CREATE TABLE IF NOT EXISTS AccessSessions (
             TokenHash TEXT PRIMARY KEY,
             CreatedAt TEXT NOT NULL,
-            ExpiresAt TEXT NOT NULL
+            ExpiresAt TEXT NOT NULL,
+            PasswordStamp TEXT NOT NULL DEFAULT ''
         )
     """)
+    session_columns = table_columns(conn, "AccessSessions")
+    if "PasswordStamp" not in session_columns and "passwordstamp" not in session_columns:
+        conn.execute(
+            "ALTER TABLE AccessSessions ADD COLUMN PasswordStamp TEXT NOT NULL DEFAULT ''"
+        )
     _ensure_rag_fts(conn)
 
 

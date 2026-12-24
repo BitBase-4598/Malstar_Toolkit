@@ -109,6 +109,13 @@ def _hash_token(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def password_stamp():
+    password = configured_password()
+    if not password:
+        return ""
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
 def _from_local_proxy():
     return (request.remote_addr or "") in {"127.0.0.1", "::1"}
 
@@ -156,8 +163,8 @@ def create_session():
     expires = _now() + timedelta(days=SESSION_DAYS)
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO AccessSessions (TokenHash, CreatedAt, ExpiresAt) VALUES (?, ?, ?)",
-            (_hash_token(token), _stamp(_now()), _stamp(expires)),
+            "INSERT INTO AccessSessions (TokenHash, CreatedAt, ExpiresAt, PasswordStamp) VALUES (?, ?, ?, ?)",
+            (_hash_token(token), _stamp(_now()), _stamp(expires), password_stamp()),
         )
         conn.execute("DELETE FROM AccessSessions WHERE ExpiresAt < ?", (_stamp(_now()),))
     return token, expires
@@ -168,10 +175,12 @@ def session_valid(token):
         return False
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT ExpiresAt FROM AccessSessions WHERE TokenHash=?",
+            "SELECT ExpiresAt, PasswordStamp FROM AccessSessions WHERE TokenHash=?",
             (_hash_token(token),),
         ).fetchone()
     if not row:
+        return False
+    if str(row["PasswordStamp"] or "") != password_stamp():
         return False
     return str(row["ExpiresAt"]) >= _stamp(_now())
 
