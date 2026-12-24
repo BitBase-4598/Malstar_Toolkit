@@ -92,6 +92,7 @@ def export_dashboard_pdf():
 @bp.post("/api/dashboard/import")
 def import_dashboard():
     payload = request.get_json(silent=True) or {}
+    append = payload.get("append") in (True, "true", "1", 1)
     filename = str(payload.get("filename") or "daily-report.csv").strip() or "daily-report.csv"
     raw_rows = payload.get("records")
     if not isinstance(raw_rows, list):
@@ -128,7 +129,8 @@ def import_dashboard():
     stamp = now_stamp()
     with get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        conn.execute("DELETE FROM DashboardBookings")
+        if not append:
+            conn.execute("DELETE FROM DashboardBookings")
         conn.executemany(
             """
             INSERT INTO DashboardBookings (
@@ -165,13 +167,17 @@ def import_dashboard():
                 UploadedAt=excluded.UploadedAt,
                 RowCount=excluded.RowCount
             """,
-            (filename[:200], stamp, len(records)),
+            (filename[:200], stamp, conn.execute("SELECT COUNT(*) FROM DashboardBookings").fetchone()[0]),
         )
         data = build_dashboard_payload(conn, "", "")
-    audit("dashboard.import", summary=f"file={filename} rows={len(records)}")
+    stored = data["meta"]["rowCount"]
+    audit(
+        "dashboard.import",
+        summary=f"file={filename} rows={len(records)} stored={stored} append={int(append)}",
+    )
     return jsonify({
         "success": True,
-        "message": "Dashboard updated",
+        "message": "Dashboard appended" if append else "Dashboard updated",
         "processed": len(records),
         "data": data,
     })

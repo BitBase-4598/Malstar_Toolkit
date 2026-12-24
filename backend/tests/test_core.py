@@ -1839,6 +1839,73 @@ def test_tw_prefill_suggest_and_rejected_csv():
     assert still.get_json()["combos"][0]["count"] == 12
 
 
+def _dash_csv_row(order, mid, date, mailbox=_GSC, process=10, status="AI-Booking: Converted"):
+    received = f"{date} 08:00:00"
+    handled = f"{date} 08:10:00"
+    converted_hour, converted_min = divmod(8 * 60 + 10 + process, 60)
+    converted = f"{date} {converted_hour:02d}:{converted_min:02d}:00"
+    return {
+        "orderNumber": order,
+        "shipmentNumber": "S",
+        "messageId": mid,
+        "date": date,
+        "emailReceived": received,
+        "emailStatus": status,
+        "handledBy": "qing.huang@lns.maersk.com",
+        "handlingTime": handled,
+        "bookingConvertedTime": converted,
+        "subject": "",
+        "mailbox": mailbox,
+    }
+
+
+def test_dashboard_append_merges_history_and_counts_unique_bookings():
+    from app import app
+
+    migrate()
+    with get_connection() as conn:
+        conn.execute("DELETE FROM DashboardBookings")
+        conn.execute("DELETE FROM DashboardMeta")
+    client = app.test_client()
+    first = client.post("/api/dashboard/import", json={
+        "filename": "week1.csv",
+        "records": [
+            _dash_csv_row("A1", "M1", "2026-11-03", process=10),
+            _dash_csv_row("B1", "M2", "2026-11-04", process=20),
+        ],
+    })
+    assert first.status_code == 200, first.get_json()
+    assert first.get_json()["data"]["kpis"]["total"] == 2
+    appended = client.post("/api/dashboard/import", json={
+        "filename": "week2.csv",
+        "append": True,
+        "records": [
+            _dash_csv_row("B1", "M2", "2026-11-04", process=20),
+            _dash_csv_row("C1", "M3", "2026-11-05", process=30),
+        ],
+    })
+    assert appended.status_code == 200, appended.get_json()
+    data = appended.get_json()["data"]
+    assert data["meta"]["rowCount"] == 4
+    assert data["meta"]["dateMin"] == "2026-11-03"
+    assert data["meta"]["dateMax"] == "2026-11-05"
+    assert data["kpis"]["total"] == 3
+    assert data["kpis"]["repeatRows"] == 1
+    assert data["kpis"]["avgProcessMinutes"] == 20.0
+    replaced = client.post("/api/dashboard/import", json={
+        "filename": "fresh.csv",
+        "records": [_dash_csv_row("C1", "M3", "2026-11-05", process=30)],
+    })
+    assert replaced.status_code == 200, replaced.get_json()
+    fresh = replaced.get_json()["data"]
+    assert fresh["meta"]["rowCount"] == 1
+    assert fresh["kpis"]["total"] == 1
+    assert [row["orderNumber"] for row in fresh["rows"]] == ["C1"]
+    with get_connection() as conn:
+        conn.execute("DELETE FROM DashboardBookings")
+        conn.execute("DELETE FROM DashboardMeta")
+
+
 def test_tw_prefill_book_export_aliases():
     from app import create_app
 

@@ -56,6 +56,10 @@ function DashboardActions({ dashRef, dashImporting, dashPage, lclRef, lclImporti
         <Download size={16} />
         Export to PDF
       </button>
+      <button className="ghost" type="button" onClick={() => dashRef.current?.openAppend()} disabled={dashImporting}>
+        <Upload size={16} />
+        {dashImporting ? "Uploading..." : "Append CSV"}
+      </button>
       <button className="primary" type="button" onClick={() => dashRef.current?.openUpload()} disabled={dashImporting}>
         <Upload size={16} />
         {dashImporting ? "Uploading..." : "Upload CSV"}

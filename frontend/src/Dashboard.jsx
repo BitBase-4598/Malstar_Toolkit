@@ -733,6 +733,7 @@ function CohortColumn({ title, cohort, tone = "" }) {
 
 const Dashboard = forwardRef(function Dashboard({ onNotice, onRefreshLogs, onImportingChange }, ref) {
   const inputRef = useRef();
+  const appendRef = useRef(false);
   const layoutRef = useRef(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -796,7 +797,15 @@ const Dashboard = forwardRef(function Dashboard({ onNotice, onRefreshLogs, onImp
     onImportingChange?.(importing);
   }, [importing, onImportingChange]);
 
-  const openUpload = () => inputRef.current?.click();
+  const openUpload = () => {
+    appendRef.current = false;
+    inputRef.current?.click();
+  };
+
+  const openAppend = () => {
+    appendRef.current = true;
+    inputRef.current?.click();
+  };
 
   const exportPdf = async () => {
     if (exporting || !data?.meta?.rowCount) {
@@ -815,17 +824,18 @@ const Dashboard = forwardRef(function Dashboard({ onNotice, onRefreshLogs, onImp
     }
   };
 
-  useImperativeHandle(ref, () => ({ openUpload, importing, exportPdf }));
+  useImperativeHandle(ref, () => ({ openUpload, openAppend, importing, exportPdf }));
 
   const upload = async (event) => {
     const file = event.target.files?.[0];
+    const append = appendRef.current;
     event.target.value = "";
     if (!file) {
       return;
     }
     setImporting(true);
     try {
-      const result = await api.importDashboard(file);
+      const result = await api.importDashboard(file, append);
       setData(result.data || null);
       setDateFrom(result.data?.meta?.dateFrom || "");
       setDateTo(result.data?.meta?.dateTo || "");

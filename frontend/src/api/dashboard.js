@@ -18,14 +18,14 @@ export const dashboardApi = {
     const query = params.toString();
     return request(`${API_ROOT}/dashboard${query ? `?${query}` : ""}`);
   },
-  importDashboard: async (file) => {
+  importDashboard: async (file, append = false) => {
     const { csvFileToDashboardRecords, readFileText } = await import("../csv");
     const text = await readFileText(file);
     const records = csvFileToDashboardRecords(text);
     return request(`${API_ROOT}/dashboard/import`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: file.name, records }),
+      body: JSON.stringify({ filename: file.name, records, append }),
     });
   },
   saveHandlerRoster: (names) => request(`${API_ROOT}/dashboard/handler-roster`, {
