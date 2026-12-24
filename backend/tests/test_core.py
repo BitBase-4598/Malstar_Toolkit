@@ -2142,6 +2142,35 @@ def test_published_app_stays_locked_without_password():
             os.environ["CURSOR_APP_ID"] = previous_app_id
 
 
+def test_page_exception_keeps_the_gate_and_logs():
+    previous_password = os.environ.get("ADMIN_PASSWORD")
+    os.environ["ADMIN_PASSWORD"] = "toolkit-pass"
+    try:
+        from app import create_app
+
+        app = create_app()
+
+        @app.get("/boom-page")
+        def boom_page():
+            raise RuntimeError("page failed")
+
+        client = app.test_client()
+        signed_out = client.get("/boom-page")
+        assert signed_out.status_code == 200
+        assert b"shared password" in signed_out.data
+
+        unlocked = client.post("/api/unlock", json={"password": "toolkit-pass"})
+        assert unlocked.status_code == 200
+        failed = client.get("/boom-page")
+        assert failed.status_code == 500
+        assert b"shared password" not in failed.data
+    finally:
+        if previous_password is None:
+            os.environ.pop("ADMIN_PASSWORD", None)
+        else:
+            os.environ["ADMIN_PASSWORD"] = previous_password
+
+
 if __name__ == "__main__":
     names = [name for name, value in list(globals().items()) if name.startswith("test_") and callable(value)]
     failed = 0
