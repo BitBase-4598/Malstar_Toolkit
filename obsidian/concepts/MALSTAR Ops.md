@@ -9,6 +9,7 @@ Ops tab of the MALSTAR Toolkit dashboard. It imports the LCL booking daily-repor
 The page is the `Dashboard` tool, Ops sub-page. Metrics live in `backend/services/dashboard_analytics.py`. The UI is `frontend/src/Dashboard.jsx`.
 
 ## Related
+- [[Published app updates]]
 - [[GSC and Area]]
 - [[Handler roster]]
 - [[Ops PDF export]]
