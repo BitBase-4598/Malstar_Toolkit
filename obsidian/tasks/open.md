@@ -6,6 +6,8 @@ tags: [tasks]
 
 ## Active
 
+- **Follow the published-app update workflow** for every later change. See [[Published app updates]] and [[published-updates-use-this-workflow]].
+- **Add pull-request checks** that run `backend/tests` and the frontend build before merge to `main`. The current GitHub Actions workflow runs only on push to `main` and then tries the Azure deploy.
 - **Azure deploy fails at login** ("No subscriptions found"). Every push to `main` since 2026-10-29 has built and passed tests but not deployed. Fix in Azure portal: MALSTAR-Toolkit → Deployment Center → reconnect GitHub (recreates the login credentials), then re-run the failed workflow. Source: [[Session: Ops dashboard accuracy fixes]]
 - **Confirm the repeat rule** with the team: same message id and order number (current), or any repeated message id. See [[repeat-is-same-message-and-order]].
 
