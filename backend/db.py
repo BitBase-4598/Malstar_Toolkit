@@ -632,8 +632,28 @@ def create_lcl_indexes(conn, table="LclShipments"):
     conn.execute(f"CREATE INDEX IF NOT EXISTS idx_lcl_customer ON {table} (Customer)")
 
 
+def _lcl_shipment_index_ready(conn):
+    if using_postgres():
+        row = conn.execute(
+            """
+            SELECT 1 FROM pg_indexes
+            WHERE tablename = 'lclshipments' AND indexname = 'idx_lcl_shipment_id'
+            """
+        ).fetchone()
+        return row is not None
+    row = conn.execute(
+        """
+        SELECT 1 FROM sqlite_master
+        WHERE type = 'index' AND name = 'idx_lcl_shipment_id'
+        """
+    ).fetchone()
+    return row is not None
+
+
 def ensure_lcl_shipment_id_unique(conn):
     if not table_exists(conn, "LclShipments"):
+        return
+    if _lcl_shipment_index_ready(conn):
         return
     conn.execute(
         """
