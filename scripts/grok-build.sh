@@ -16,7 +16,12 @@ cp -R "$ROOT/frontend/dist/." "$ROOT/public/"
 # A publish can carry a one-time SQLite snapshot. Import it into Postgres
 # during the build, then leave the file out of the running app.
 SNAPSHOT=""
-if [ -f "$ROOT/import-data/malstar.sqlite" ]; then
+CLEANUP=""
+if [ -f "$ROOT/import-data/malstar.zip" ]; then
+  CLEANUP="$(mktemp -d)"
+  unzip -q "$ROOT/import-data/malstar.zip" -d "$CLEANUP"
+  SNAPSHOT="$CLEANUP/malstar.db"
+elif [ -f "$ROOT/import-data/malstar.sqlite" ]; then
   SNAPSHOT="$ROOT/import-data/malstar.sqlite"
 elif [ -f "$ROOT/import-data/malstar.db" ]; then
   SNAPSHOT="$ROOT/import-data/malstar.db"
@@ -26,5 +31,12 @@ if [ -n "$SNAPSHOT" ]; then
     echo "A SQLite snapshot is present, but DATABASE_URL is not set." >&2
     exit 1
   fi
-  python3 "$ROOT/scripts/import_sqlite.py" "$SNAPSHOT"
+  PYTHON=python3
+  if [ -x "$ROOT/backend/.venv/bin/python" ]; then
+    PYTHON="$ROOT/backend/.venv/bin/python"
+  fi
+  "$PYTHON" "$ROOT/scripts/import_sqlite.py" "$SNAPSHOT"
+fi
+if [ -n "$CLEANUP" ]; then
+  rm -rf "$CLEANUP"
 fi

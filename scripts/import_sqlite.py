@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Copy a MALSTAR SQLite database into the Postgres database in DATABASE_URL."""
 
+import hashlib
 import os
 import sqlite3
 import sys
@@ -61,6 +62,28 @@ def import_sqlite(sqlite_path):
 
     import psycopg
 
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    snapshot_hash = digest.hexdigest()
+    with psycopg.connect(url) as marker:
+        with marker.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS importsnapshot (
+                    id INTEGER PRIMARY KEY,
+                    sha256 TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute("SELECT sha256 FROM importsnapshot WHERE id = 1")
+            row = cur.fetchone()
+            if row and row[0] == snapshot_hash:
+                print("snapshot already imported")
+                return {"skipped": True}
+        marker.commit()
+
     src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     src.row_factory = sqlite3.Row
     present = {
@@ -113,6 +136,14 @@ def import_sqlite(sqlite_path):
                         )
                 counts[table] = copied
                 print(f"{table}\t{copied}")
+        with dst.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO importsnapshot (id, sha256) VALUES (1, %s)
+                ON CONFLICT (id) DO UPDATE SET sha256 = EXCLUDED.sha256
+                """,
+                (snapshot_hash,),
+            )
         dst.commit()
     src.close()
     return counts
